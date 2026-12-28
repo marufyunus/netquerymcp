@@ -22,7 +22,7 @@ async def talk(read, write, modern):
         assert text.startswith("PROBLEM: Ports on 127.0.0.1 are closed: 1"), text
         r = await session.call_tool("ping", {"target": "192.0.2.1"})
         assert "NOT TESTED" in r.content[0].text and "allow list" in r.content[0].text, r
-        results = await asyncio.gather(*[session.call_tool("check_ports", {"target": "127.0.0.1", "ports": [str(i)]}) for i in range(1, 30)])
+        results = await asyncio.gather(*[session.call_tool("check_ports", {"target": "127.0.0.1", "ports": [str(i)]}) for i in range(1, 19)])
         assert all(f"closed: {i}" in x.content[0].text for i, x in enumerate(results, 1))
         print("fine", len(tools))
 

@@ -30,8 +30,14 @@ jobs:
           postfix postfix/mailname string localhost
           krb5-config krb5-config/default_realm string EXAMPLE.COM' | sed 's/^ *//' | sudo debconf-set-selections
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq freeradius slapd ldap-utils krb5-kdc krb5-admin-server snmpd chrony dnsmasq-base tftpd-hpa postfix openssh-server
-          for p in isc-dhcp-server tacacs+; do sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq $p || echo "no package $p"; done
-          for s in isc-dhcp-server tacacs+; do sudo systemctl stop $s || true; done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq isc-dhcp-server || echo "no package"
+          sudo systemctl stop isc-dhcp-server || true
+      - name: Build a TACACS+ server, which Ubuntu does not have
+        run: |
+          sudo apt-get install -yq libpcre2-dev libssl-dev libfreeradius-dev
+          git clone -q --depth 1 https://github.com/MarcJHuber/event-driven-servers /tmp/tac && cd /tmp/tac
+          (./configure tac_plus && make && sudo make install) > /tmp/tac.log 2>&1 || tail -30 /tmp/tac.log
+          sudo ln -sf /usr/local/sbin/tac_plus /usr/bin/tac_plus; ls -l /usr/local/sbin
       - run: sudo env PATH="$PATH" CGO_ENABLED=0 NETQUERYMCP_REAL=1 go test -v ./...
       - name: Build for other systems
         run: |

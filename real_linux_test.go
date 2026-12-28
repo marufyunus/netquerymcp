@@ -92,7 +92,7 @@ func TestRealLDAP(t *testing.T) {
 	sh(t, "systemctl restart slapd; sleep 1; ldapadd -x -H ldap://127.0.0.1 -D cn=admin,dc=example,dc=com -w adminpw -f /tmp/ann.ldif")
 	p := setup(t, realConfig)
 	p.see("OK: LDAP on 127.0.0.1 answers|dc=example,dc=com", "ldap_check", "target=127.0.0.1")
-	p.see("OK: LDAP on 127.0.0.1 accepts uid=ann,dc=example,dc=com, and ann is in it", "ldap_check", "target=127.0.0.1", "login=ldap", "security=none", "find=ann@example.com")
+	p.see("OK: LDAP on 127.0.0.1 accepts uid=ann,dc=example,dc=com, and ann@example.com is in it", "ldap_check", "target=127.0.0.1", "login=ldap", "security=none", "find=ann@example.com")
 	p.see("PROBLEM|Wrong name or password", "ldap_check", "target=127.0.0.1", "login=ldap-user", "security=none")
 	p.see("PROBLEM|eve is not in the directory", "ldap_check", "target=127.0.0.1", "find=eve")
 	p.see("PROBLEM|refuses encryption", "ldap_check", "target=127.0.0.1", "login=ldap")
@@ -142,9 +142,18 @@ func TestRealTACACS(t *testing.T) {
 	if err != nil {
 		t.Skip("tac_plus is not installed")
 	}
-	put(t, "/tmp/tac.conf", "key = \"tackey\"\nuser = ann {\n  pap = cleartext \"annpw\"\n  login = cleartext \"annpw\"\n}\n")
-	exec.Command("pkill", "tac_plus").Run()
-	c := exec.Command(binary, "-G", "-C", "/tmp/tac.conf")
+	put(t, "/tmp/tac.conf", `id = spawnd {
+  listen = { port = 49 }
+}
+id = tac_plus {
+  host = world { address = 0.0.0.0/0 key = tackey }
+  user = ann { login = clear annpw pap = clear annpw }
+}
+`)
+	c := exec.Command(binary, "-f", "/tmp/tac.conf")
+	log := &strings.Builder{}
+	c.Stdout, c.Stderr = log, log
+	t.Cleanup(func() { t.Log(log.String()) })
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -189,11 +198,10 @@ dhcp-authoritative
 subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.50 192.0.2.99; option routers 192.0.2.1; option domain-name-servers 192.0.2.53; }
 subnet 10.1.20.0 netmask 255.255.255.0 { range 10.1.20.10 10.1.20.50; option routers 10.1.20.1; }
 `)
-	put(t, "/var/lib/dhcp/netquerymcp.leases", "")
-	exec.Command("chown", "dhcpd:dhcpd", "/var/lib/dhcp/netquerymcp.leases").Run()
+	put(t, "/var/lib/dhcp/dhcpd.leases", "")
 	for name, start := range map[string][]string{
 		"dnsmasq": {"dnsmasq", "--keep-in-foreground", "--log-dhcp", "--log-facility=-", "--conf-file=/etc/netquerymcp-dnsmasq.conf"},
-		"isc":     {"dhcpd", "-f", "-d", "-4", "-cf", "/etc/dhcp/netquerymcp.conf", "-lf", "/var/lib/dhcp/netquerymcp.leases", "-pf", "/run/netquerymcp-dhcpd.pid"},
+		"isc":     {"dhcpd", "-f", "-d", "-4", "-cf", "/etc/dhcp/netquerymcp.conf", "-lf", "/var/lib/dhcp/dhcpd.leases", "-pf", "/run/netquerymcp-dhcpd.pid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := exec.LookPath(start[0]); err != nil {
