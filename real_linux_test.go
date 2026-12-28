@@ -199,6 +199,8 @@ subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.50 192.0.2.99; option rou
 subnet 10.1.20.0 netmask 255.255.255.0 { range 10.1.20.10 10.1.20.50; option routers 10.1.20.1; }
 `)
 	put(t, "/var/lib/dhcp/dhcpd.leases", "")
+	exec.Command("aa-disable", "/usr/sbin/dhcpd").Run() // only allows the files of its own service
+	exec.Command("apparmor_parser", "-R", "/etc/apparmor.d/usr.sbin.dhcpd").Run()
 	for name, start := range map[string][]string{
 		"dnsmasq": {"dnsmasq", "--keep-in-foreground", "--log-dhcp", "--log-facility=-", "--conf-file=/etc/netquerymcp-dnsmasq.conf"},
 		"isc":     {"dhcpd", "-f", "-d", "-4", "-cf", "/etc/dhcp/netquerymcp.conf", "-lf", "/var/lib/dhcp/dhcpd.leases", "-pf", "/run/netquerymcp-dhcpd.pid"},
