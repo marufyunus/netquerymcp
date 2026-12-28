@@ -56,6 +56,18 @@ func TestTLSAndHTTP(t *testing.T) {
 	want(t, r, err, false, "ran out on")
 	r, err = p.TLS(bg, "www.test", tcp(t, "127.0.0.1:0", page(200, "", "x")), "", 21, wait)
 	want(t, r, err, false, "TLS handshake fails")
+	var breaks atomic.Int32
+	r, err = p.TLS(bg, "www.test", tcp(t, "127.0.0.1:0", func(c net.Conn) {
+		if breaks.Add(1)%2 == 1 {
+			c.Read(make([]byte, 1))
+			return
+		}
+		secure(certificate(t, 90, "www.test"), page(200, "", "x"))(c)
+	}), "", 21, wait)
+	want(t, r, err, false, "will not trust", "self-signed")
+	if s := fmt.Sprint(r.Facts); !strings.Contains(s, "TLS 1.2 TLS 1.3") {
+		t.Error(s)
+	}
 	r, err = p.TLS(bg, "www.test", 1, "", 21, wait)
 	want(t, r, err, false, "refuses port 1")
 

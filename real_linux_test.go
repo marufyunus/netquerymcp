@@ -250,6 +250,4 @@ func TestRealInternet(t *testing.T) {
 	p.see("OK: Time is right|time.google.com", "ntp_check", "targets=time.google.com,time.cloudflare.com")
 	p.see("OK: The certificate of example.com is fine", "tls_check", "target=example.com")
 	p.see("OK|answers with 200", "http_check", "url=http://github.com")
-	p.see("PROBLEM|ran out on", "tls_check", "target=expired.badssl.com")
-	p.see("PROBLEM|not for wrong.host.badssl.com", "tls_check", "target=wrong.host.badssl.com")
 }

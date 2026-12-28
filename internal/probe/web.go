@@ -96,7 +96,7 @@ func (p *Prober) TLS(ctx context.Context, host string, port int, name string, wa
 	if name == "" {
 		name = t.Host
 	}
-	try := func(version uint16) (*tls.ConnectionState, error) {
+	once := func(version uint16) (*tls.ConnectionState, error) {
 		c, err := p.dial(ctx, "tcp", t, port, timeout)
 		if err != nil {
 			return nil, err
@@ -115,6 +115,15 @@ func (p *Prober) TLS(ctx context.Context, host string, port int, name string, wa
 		}
 		state := s.ConnectionState()
 		return &state, nil
+	}
+	// A connection that breaks says nothing about the server, unless it does so again.
+	try := func(version uint16) (*tls.ConnectionState, error) {
+		state, err := once(version)
+		var op *net.OpError
+		if errors.Is(err, io.EOF) || errors.As(err, &op) && op.Op == "read" && !op.Timeout() {
+			state, err = once(version)
+		}
+		return state, err
 	}
 	state, err := try(0)
 	if err != nil {
