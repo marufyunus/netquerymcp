@@ -15,7 +15,6 @@ import (
 	"net/netip"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -68,6 +67,7 @@ func (p *Prober) dial(ctx context.Context, network string, t policy.Target, port
 	d := net.Dialer{Timeout: timeout}
 	c, err := d.DialContext(ctx, network, t.Addr(port))
 	if err == nil {
+		hearRefusals(c)
 		c.SetDeadline(time.Now().Add(timeout))
 	}
 	return c, err
@@ -83,10 +83,13 @@ const (
 
 func kindOf(err error) string {
 	var n net.Error
+	var op *net.OpError
 	switch {
-	case errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "refused"):
+	case errors.As(err, &op) && strings.HasPrefix(op.Net, "udp") && errors.Is(err, errUDPRefused):
 		return refused
-	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH), strings.Contains(err.Error(), "unreachable"):
+	case errors.Is(err, errRefused) || strings.Contains(err.Error(), "refused"):
+		return refused
+	case errors.Is(err, errNoHost), errors.Is(err, errNoNetwork), strings.Contains(err.Error(), "unreachable"):
 		return noRoute
 	case errors.As(err, &n) && n.Timeout(), errors.Is(err, os.ErrDeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
 		return silent

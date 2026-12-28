@@ -19,7 +19,7 @@ jobs:
           cache: false
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: sudo apt-get update -q && sudo apt-get install -yq nftables && sudo python3 -m pip install --break-system-packages -q "mcp>=2"
+      - run: sudo apt-get update -q && sudo apt-get install -yq nftables && sudo python3 -m pip install --break-system-packages --ignore-installed -q "mcp>=2"
       - name: Install real servers to test against
         run: |
           echo 'slapd slapd/domain string example.com
@@ -48,7 +48,10 @@ jobs:
           go-version: stable
           cache: false
       - run: go vet ./...
-      - run: go test -v ./...
+      - run: python -m pip install -q "mcp>=2"
+      - run: |
+          Stop-Service w32time -ErrorAction SilentlyContinue
+          go test -v ./...
       - name: Use ping, path and packet size
         run: |
           go build -o netquerymcp.exe .

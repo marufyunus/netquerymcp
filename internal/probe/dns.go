@@ -177,6 +177,7 @@ func (p *Prober) query(ctx context.Context, addr netip.AddrPort, name string, ty
 	if err != nil {
 		return nil, err
 	}
+	hearRefusals(c)
 	defer c.Close()
 	b, took, err := ask(c, msg, timeout, fits)
 	if err != nil {
