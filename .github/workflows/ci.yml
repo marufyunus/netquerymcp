@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: sudo apt-get update -q && sudo apt-get install -yq nftables && sudo python3 -m pip install --break-system-packages -q "mcp>=2"
+      - name: Install real servers to test against
+        run: |
+          echo 'slapd slapd/domain string example.com
+          slapd shared/organization string Example
+          slapd slapd/password1 password adminpw
+          slapd slapd/password2 password adminpw
+          postfix postfix/main_mailer_type select Local only
+          postfix postfix/mailname string localhost
+          krb5-config krb5-config/default_realm string EXAMPLE.COM' | sed 's/^ *//' | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq freeradius slapd ldap-utils krb5-kdc krb5-admin-server snmpd chrony dnsmasq-base tftpd-hpa postfix openssh-server
+          for p in isc-dhcp-server tacacs+; do sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq $p || echo "no package $p"; done
+          for s in isc-dhcp-server tacacs+; do sudo systemctl stop $s || true; done
+      - run: sudo env PATH="$PATH" CGO_ENABLED=0 NETQUERYMCP_REAL=1 go test -v ./...
+      - name: Build for other systems
+        run: |
+          for t in linux/arm64 linux/arm windows/arm64 darwin/arm64 darwin/amd64; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null .
+          done
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -v ./...
+      - name: Use ping, path and packet size
+        run: |
+          go build -o netquerymcp.exe .
+          '{"allow": ["127.0.0.0/8"]}' | Out-File -Encoding ascii netquerymcp.json
+          foreach ($t in 'ping', 'trace_path', 'path_mtu') { ./netquerymcp.exe test $t target=127.0.0.1; if ($LASTEXITCODE) { exit 1 } }
